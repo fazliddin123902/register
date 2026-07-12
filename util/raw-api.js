@@ -4,95 +4,116 @@ const path = require("path");
 const directoryPath = path.join(__dirname, "../domains");
 const outputDir = path.join(__dirname, "../raw-api");
 
-if (!fs.existsSync(outputDir)) {
-    fs.mkdirSync(outputDir, { recursive: true });
-}
-
 const internal = require(path.join(__dirname, "internal.json"));
 const reserved = require(path.join(__dirname, "reserved.json"));
 
-const v2 = [];
-
-for (const subdomain of internal) {
-    const commonData = {
+function buildInternalEntry(subdomain) {
+    return {
         domain: `${subdomain}.is-a.dev`,
         subdomain: subdomain,
         owner: {
             username: "is-a-dev"
-        }
-    };
-
-    const records = {
-        CNAME: "internal.is-a.dev"
-    };
-
-    v2.push({
-        ...commonData,
-        records: records,
+        },
+        records: {
+            CNAME: "internal.is-a.dev"
+        },
         internal: true
-    });
+    };
 }
 
-for (const subdomain of reserved) {
-    const commonData = {
+function buildReservedEntry(subdomain) {
+    return {
         domain: `${subdomain}.is-a.dev`,
         subdomain: subdomain,
         owner: {
             username: "is-a-dev"
-        }
-    };
-
-    const records = {
-        URL: "https://is-a.dev/reserved"
-    };
-
-    v2.push({
-        ...commonData,
-        records: records,
+        },
+        records: {
+            URL: "https://is-a.dev/reserved"
+        },
         reserved: true
-    });
+    };
 }
 
-fs.readdir(directoryPath, function (err, files) {
-    if (err) throw err;
+function transformDomainEntry(file, item) {
+    const name = path.parse(file).name;
 
-    let processedCount = 0;
+    item.domain = name + ".is-a.dev";
+    item.subdomain = name;
 
-    files.forEach(function (file) {
-        const filePath = path.join(directoryPath, file);
+    delete item.owner.email;
 
-        fs.readFile(filePath, "utf8", (err, data) => {
-            if (err) throw err;
+    const itemV2 = {
+        domain: item.domain,
+        subdomain: item.subdomain,
+        owner: item.owner,
+        records: item.records
+    };
 
-            const item = JSON.parse(data);
-            const name = path.parse(file).name;
+    if (item.redirect_config) itemV2.redirect_config = item.redirect_config;
 
-            item.domain = name + ".is-a.dev";
-            item.subdomain = name;
+    if (item.proxied) itemV2.proxied = item.proxied;
 
-            delete item.owner.email;
+    return itemV2;
+}
 
-            let itemV2 = {
-                domain: item.domain,
-                subdomain: item.subdomain,
-                owner: item.owner,
-                records: item.records
-            };
+function buildBaseEntries() {
+    const v2 = [];
 
-            if (item.redirect_config) itemV2.redirect_config = item.redirect_config;
+    for (const subdomain of internal) {
+        v2.push(buildInternalEntry(subdomain));
+    }
 
-            if (item.proxied) itemV2.proxied = item.proxied;
+    for (const subdomain of reserved) {
+        v2.push(buildReservedEntry(subdomain));
+    }
 
-            v2.push(itemV2);
+    return v2;
+}
 
-            processedCount++;
-            if (processedCount === files.length) {
-                v2.sort((a, b) => a.domain.localeCompare(b.subdomain));
+function generate() {
+    if (!fs.existsSync(outputDir)) {
+        fs.mkdirSync(outputDir, { recursive: true });
+    }
 
-                fs.writeFile("raw-api/v2.json", JSON.stringify(v2), (err) => {
-                    if (err) throw err;
-                });
-            }
+    const v2 = buildBaseEntries();
+
+    fs.readdir(directoryPath, function (err, files) {
+        if (err) throw err;
+
+        let processedCount = 0;
+
+        files.forEach(function (file) {
+            const filePath = path.join(directoryPath, file);
+
+            fs.readFile(filePath, "utf8", (err, data) => {
+                if (err) throw err;
+
+                const item = JSON.parse(data);
+
+                v2.push(transformDomainEntry(file, item));
+
+                processedCount++;
+                if (processedCount === files.length) {
+                    v2.sort((a, b) => a.domain.localeCompare(b.subdomain));
+
+                    fs.writeFile("raw-api/v2.json", JSON.stringify(v2), (err) => {
+                        if (err) throw err;
+                    });
+                }
+            });
         });
     });
-});
+}
+
+module.exports = {
+    buildInternalEntry,
+    buildReservedEntry,
+    transformDomainEntry,
+    buildBaseEntries,
+    generate
+};
+
+if (require.main === module) {
+    generate();
+}
