@@ -28,19 +28,23 @@ jobs:
             - name: Fetch PR information
               if: github.event_name == 'pull_request'
               run: |
-                  echo "PR_AUTHOR=${{ github.event.pull_request.user.login }}" >> $GITHUB_ENV
-                  echo "PR_AUTHOR_ID=${{ github.event.pull_request.user.id }}" >> $GITHUB_ENV
+                  echo "PR_AUTHOR=$PR_AUTHOR_LOGIN" >> "$GITHUB_ENV"
+                  echo "PR_AUTHOR_ID=$PR_AUTHOR_USER_ID" >> "$GITHUB_ENV"
 
-                  LABELS=$(gh api --jq '[.labels[].name]' /repos/{owner}/{repo}/pulls/${{ github.event.number }})
-                  echo "PR_LABELS=$LABELS" >> $GITHUB_ENV
+                  LABELS=$(gh api --jq '[.labels[].name]' "/repos/{owner}/{repo}/pulls/$PR_NUMBER")
+                  echo "PR_LABELS=$LABELS" >> "$GITHUB_ENV"
 
-                  FILES=$(gh api --jq '[.[] | select(.status != "removed") | .filename]' /repos/{owner}/{repo}/pulls/${{ github.event.number }}/files)
-                  echo "CHANGED_FILES=$FILES" >> $GITHUB_ENV
+                  FILES=$(gh api --jq '[.[] | select(.status != "removed") | .filename]' "/repos/{owner}/{repo}/pulls/$PR_NUMBER/files")
+                  echo "CHANGED_FILES=$FILES" >> "$GITHUB_ENV"
 
-                  REMOVED_FILE_DATA=$(gh api --jq '[.[] | select(.status == "removed") | {name: .filename, data: .patch}]' /repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files)
-                  echo "DELETED_FILES=$REMOVED_FILE_DATA" >> $GITHUB_ENV
+                  REMOVED_FILE_DATA=$(gh api --jq '[.[] | select(.status == "removed") | {name: .filename, data: .patch}]' "/repos/$REPOSITORY/pulls/$PR_NUMBER/files")
+                  echo "DELETED_FILES=$REMOVED_FILE_DATA" >> "$GITHUB_ENV"
               env:
                   GH_TOKEN: ${{ github.token }}
+                  PR_AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
+                  PR_AUTHOR_USER_ID: ${{ github.event.pull_request.user.id }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+                  REPOSITORY: ${{ github.repository }}
 
             - name: Run DNSControl tests
               if: github.event_name == 'pull_request' && contains(fromJson(env.CHANGED_FILES), 'dnsconfig.js')
